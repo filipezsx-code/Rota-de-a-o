@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#101923"><title>ROTA DE AÇO</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101923;color:#fff;font-family:system-ui,Arial;touch-action:none}canvas{display:block}
+#hud{position:fixed;top:8px;left:8px;right:8px;display:flex;justify-content:space-between;pointer-events:none;gap:8px}.panel{background:#08121ddd;border:1px solid #ffffff2c;border-radius:13px;padding:9px 12px;backdrop-filter:blur(8px);font-size:11px;box-shadow:0 4px 20px #0006}#speed{font-size:27px;font-weight:900;line-height:1}#bike{font-weight:800;font-size:12px}#mission{text-align:right;max-width:60%;line-height:1.5}
+#menu{position:fixed;top:83px;right:9px;border:1px solid #ffffff45;background:#101d2bdd;color:#fff;border-radius:10px;padding:10px 14px;font-weight:800}
+#controls{position:fixed;bottom:max(12px,env(safe-area-inset-bottom));left:0;right:0;display:flex;justify-content:space-between;padding:0 13px;pointer-events:none}.cluster{display:flex;gap:9px;pointer-events:auto}.ctl{width:clamp(55px,15vw,76px);height:clamp(55px,15vw,76px);border:1px solid #ffffff66;border-radius:50%;background:#142b40dd;color:white;font-size:22px;font-weight:900;touch-action:none}.ctl:active{filter:brightness(1.4)}#gas{background:#167a4c}#brake{background:#a33139}
+#panel{display:none;position:fixed;z-index:5;inset:5% 5%;overflow:auto;background:#0c1724f5;border:1px solid #ffffff3d;border-radius:18px;padding:16px}#panel h2{margin:0 0 6px}#panel p{color:#b7c7d4;font-size:13px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.act{padding:13px;border:1px solid #ffffff25;border-radius:11px;background:#1a344b;color:white;text-align:left;font-weight:750}.back{width:100%;margin-top:12px;text-align:center;background:#394651}
+#intro{position:fixed;z-index:8;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:25px;background:linear-gradient(#07111bdc,#07111b9c)}#intro h1{font-size:clamp(36px,10vw,64px);line-height:.9;margin:0;letter-spacing:-2px}#intro span{color:#51d5e6}#intro p{max-width:430px;color:#d1dbe3;line-height:1.5}.start{border:0;border-radius:11px;background:#49d49a;color:#062218;padding:14px 22px;font-weight:900;font-size:16px}
+#toast{position:fixed;top:25%;left:50%;transform:translateX(-50%);background:#0b1724ee;border:1px solid #ffffff44;border-radius:10px;padding:10px 15px;opacity:0;transition:.2s;pointer-events:none;z-index:9}#toast.on{opacity:1}
+@media(min-width:800px){#panel{inset:8% 25%}}
+</style>
+</head>
+<body>
+<div id="hud"><div class="panel"><div id="speed">0</div>KM/H · <span id="gear">1ª</span><div id="bike">Honda CG 160</div></div><div class="panel" id="mission">R$ 300<br>Sem entrega ativa</div></div>
+<button id="menu">☰ CELULAR</button><div id="toast"></div>
+<div id="controls"><div class="cluster"><button class="ctl" data-k="left">◀</button><button class="ctl" data-k="right">▶</button></div><div class="cluster"><button class="ctl" data-k="brake" id="brake">F</button><button class="ctl" data-k="gas" id="gas">A</button></div></div>
+<div id="panel"></div>
+<div id="intro"><div><h1>ROTA<br><span>DE AÇO</span></h1><p>Simulador urbano 3D de entregas. Pilote, abasteça, cuide da moto e construa sua carreira.</p><button class="start" id="start">ENTRAR NA CIDADE</button><p style="font-size:10px;color:#91a2b0">Requer internet para carregar o motor gráfico Three.js.</p></div></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+if (!window.THREE) { document.getElementById("intro").innerHTML = '<div><h1>ROTA<br><span>DE AÇO</span></h1><p>Não foi possível carregar o motor gráfico. Verifique sua internet e abra o jogo novamente.</p></div>'; throw new Error("Three.js não carregou"); }
+const $=id=>document.getElementById(id),toast=t=>{let e=$('toast');e.textContent=t;e.classList.add('on');setTimeout(()=>e.classList.remove('on'),2200)};
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;document.body.prepend(renderer.domElement);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x8cb4c6);scene.fog=new THREE.Fog(0x8cb4c6,65,230);
+const camera=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,.1,500);camera.position.set(0,5,10);
+scene.add(new THREE.HemisphereLight(0xdceeff,0x34402c,2.0));const sun=new THREE.DirectionalLight(0xffe2b8,3.2);sun.position.set(-35,55,20);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-65;sun.shadow.camera.right=65;sun.shadow.camera.top=65;sun.shadow.camera.bottom=-65;scene.add(sun);
+const mat=(c,rough=.8,metal=0)=>new THREE.MeshStandardMaterial({color:c,roughness:rough,metalness:metal});
+const asphalt=mat(0x343a40),sidewalk=mat(0x888b86),grass=mat(0x3d6948),white=mat(0xe7e4d8),dark=mat(0x111820,.5),rubber=mat(0x090b0d),glass= new THREE.MeshStandardMaterial({color:0x8db7c7,roughness:.25,metalness:.15});
+const world=new THREE.Group();scene.add(world);
+const road=new THREE.Mesh(new THREE.PlaneGeometry(18,500),asphalt);road.rotation.x=-Math.PI/2;road.position.z=-180;road.receiveShadow=true;world.add(road);
+for(let side of [-1,1]){let walk=new THREE.Mesh(new THREE.PlaneGeometry(5,500),sidewalk);walk.rotation.x=-Math.PI/2;walk.position.set(side*11.5,.015,-180);world.add(walk);let lawn=new THREE.Mesh(new THREE.PlaneGeometry(35,500),grass);lawn.rotation.x=-Math.PI/2;lawn.position.set(side*31,.02,-180);world.add(lawn)}
+for(let x of [-6,0,6]){for(let z=-420;z<50;z+=18){let line=new THREE.Mesh(new THREE.BoxGeometry(.12,.025,7),white);line.position.set(x,.035,z);world.add(line)}}
+function building(x,z,w,h,d,color){let g=new THREE.Group(),m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(color));m.position.y=h/2; m.castShadow=true;m.receiveShadow=true;g.add(m);for(let y=2;y<h-1;y+=2.4)for(let xx=-w/2+1;xx<w/2-.5;xx+=2){let win=new THREE.Mesh(new THREE.BoxGeometry(.75,.95,.04),glass);win.position.set(xx,y,d/2+.025);g.add(win);let win2=win.clone();win2.position.z=-d/2-.025;g.add(win2)}g.position.set(x,0,z);world.add(g)}
+let colors=[0x9caaad,0xb7a18b,0x718b9a,0xc3b8a4,0x687d76,0xb2a5a0];
+for(let z=-410;z<35;z+=24)for(let side of [-1,1]){let h=rand(0,1);function rand(a,b){return a+Math.random()*(b-a)}building(side*rand(16,34),z+rand(-5,5),rand(8,13),rand(9,31),rand(9,15),colors[Math.floor(Math.random()*colors.length)])}
+function tree(x,z){let trunk=new THREE.Mesh(new THREE.CylinderGeometry(.18,.25,2,7),mat(0x65472f));trunk.position.set(x,1,z);world.add(trunk);let crown=new THREE.Mesh(new THREE.SphereGeometry(1.4,8,7),mat(0x39764b));crown.position.set(x,3,z);crown.castShadow=true;world.add(crown)}
+for(let z=-400;z<40;z+=13)for(let s of [-1,1])tree(s*(14+Math.random()*2),z+Math.random()*5);
+function wheel(parent,x,y,z,r=.34){let w=new THREE.Mesh(new THREE.CylinderGeometry(r,r,.18,16),rubber);w.rotation.z=Math.PI/2;w.position.set(x,y,z);w.castShadow=true;parent.add(w);let hub=new THREE.Mesh(new THREE.CylinderGeometry(r*.38,r*.38,.2,12),mat(0x9ca8ae,.3,.8));hub.rotation.z=Math.PI/2;hub.position.copy(w.position);parent.add(hub);return w}
+function makeBike(color){let g=new THREE.Group();let frame=new THREE.Mesh(new THREE.BoxGeometry(.28,.22,1.15),mat(0x252a30,.45,.7));frame.position.y=.8;g.add(frame);let tank=new THREE.Mesh(new THREE.SphereGeometry(1,16,12),mat(color,.35,.25));tank.scale.set(.43,.34,.58);tank.position.set(0,1.08,-.05);g.add(tank);let seat=new THREE.Mesh(new THREE.BoxGeometry(.48,.18,.72),dark);seat.position.set(0,1.12,.62);g.add(seat);let engine=new THREE.Mesh(new THREE.BoxGeometry(.48,.55,.5),mat(0x777e82,.4,.7));engine.position.set(0,.64,.1);g.add(engine);wheel(g,0,.37,-.78,.36);wheel(g,0,.37,.85,.36);let fork=new THREE.Mesh(new THREE.CylinderGeometry(.055,.07,.8,8),mat(0xb4bec4,.3,.8));fork.position.set(0,.77,-.65);fork.rotation.x=-.22;g.add(fork);let handle=new THREE.Mesh(new THREE.BoxGeometry(1,.06,.07),dark);handle.position.set(0,1.38,-.55);g.add(handle);let lamp=new THREE.Mesh(new THREE.SphereGeometry(.15,10,8),mat(0xffe8a3,.2));lamp.position.set(0,1.15,-.68);g.add(lamp);let rider=new THREE.Group();let body=new THREE.Mesh(new THREE.CapsuleGeometry(.24,.55,4,8),mat(0x263d59));body.position.y=1.7;body.rotation.x=-.25;rider.add(body);let helmet=new THREE.Mesh(new THREE.SphereGeometry(.24,12,10),mat(0x20262c,.25));helmet.position.set(0,2.15,-.1);rider.add(helmet);let visor=new THREE.Mesh(new THREE.SphereGeometry(.16,10,8),mat(0x78b8c8,.18,.4));visor.scale.set(1,.55,.5);visor.position.set(0,2.17,-.29);rider.add(visor);g.add(rider);g.traverse(o=>{if(o.isMesh)o.castShadow=true});return g}
+let player=makeBike(0xd63b37);scene.add(player);player.position.set(0,0,5);
+const bikePaint={'Honda CG 160':0xd63b37,'Yamaha Factor 150':0x2469b2,'Honda CB 500F':0xeeeeee,'Kawasaki Z900':0x4c9b58};
+function setBike(name){state.bike=name;if(player){scene.remove(player);player=makeBike(bikePaint[name]||0x8a8f98);player.position.set(0,0,5)}}
+const traffic=[];function car(color,x,z){let g=new THREE.Group();let base=new THREE.Mesh(new THREE.BoxGeometry(2,1,3.8),mat(color,.4,.15));base.position.y=.75;g.add(base);let cab=new THREE.Mesh(new THREE.BoxGeometry(1.65,.8,1.8),glass);cab.position.set(0,1.55,-.1);g.add(cab);for(let xx of [-.95,.95])for(let zz of [-1.25,1.25]){let wh=new THREE.Mesh(new THREE.CylinderGeometry(.38,.38,.22,12),rubber);wh.rotation.z=Math.PI/2;wh.position.set(xx,.4,zz);g.add(wh)}g.position.set(x,0,z);g.traverse(o=>{if(o.isMesh)o.castShadow=true});scene.add(g);traffic.push({mesh:g,speed:8+Math.random()*13})}
+for(let i=0;i<13;i++)car([0x3479a7,0xc7c9ca,0xb54b42,0x596c55,0xc59c45][i%5],[-4,2,7][i%3],-24-i*27);
+const DEFAULT_STATE={cash:300,bank:0,owned:['Honda CG 160'],bike:'Honda CG 160',fuel:100,health:100,deliveries:0};
+let state={...DEFAULT_STATE};
+try{const saved=JSON.parse(localStorage.getItem('rota_de_aco_save')||'null');if(saved)state={...DEFAULT_STATE,...saved}}catch(e){}
+let speed=0,steer=0,paused=true,job=null,weather='seco',last=performance.now();const keys={};
+function save(){try{localStorage.setItem('rota_de_aco_save',JSON.stringify(state))}catch(e){}}
+function updateHud(){
+ $('bike').textContent=state.bike;
+ $('mission').innerHTML=cash()+'<br>'+(job?'Entrega: '+job.place+' · '+Math.ceil(job.dist)+' m':'Sem entrega ativa')+'<br>Combustível '+Math.round(state.fuel)+'% · Integridade '+Math.round(state.health)+'%';
+}
+function jobNew(){let p=['Centro','Pinheiros','Vila Mariana','Mooca','Liberdade','Tatuapé'];job={place:p[Math.floor(Math.random()*p.length)],dist:1800+Math.random()*2300,time:150+Math.random()*70,pay:25+Math.floor(Math.random()*25)}}
+function open(){paused=true;$('panel').style.display='block';menu('home')}function close(){paused=false;$('panel').style.display='none'}
+function menu(page){let p=$('panel'),h='';const b=(t,s,a)=>`<button class="act" data-a="${a}">${t}<small style="display:block;color:#a9bdcb;margin-top:4px">${s||''}</small></button>`;
+if(page==='home')h=`<h2>Celular do piloto</h2><p>Carteira ${cash()} · Banco ${cash(state.bank)} · Entregas ${state.deliveries}</p><div class="grid">${b('📦 Entregas','Aceitar serviço','jobs')}${b('🏍️ Garagem','Sua moto e modelos disponíveis','garage')}${b('🔧 Oficina','Reparar a moto','repair')}${b('⛽ Posto','Combustível','fuel')}${b('🌦️ Clima','Alternar chuva e tempo seco','weather')}${b('🗺️ GPS','Destino e distância','gps')}${b('💾 Salvar','Gravar progresso','save')}${b('↻ Reiniciar','Apagar progresso','reset')}</div>`;
+if(page==='jobs')h=`<h2>Aplicativo de entregas</h2>${job?`<p>Pedido: ${job.place}, ${Math.ceil(job.dist)} m restantes.</p><p>Prazo restante: ${Math.max(0,Math.ceil(job.time))} s · Pagamento: ${cash(job.pay)}</p>`:b('Aceitar entrega','Pagamento variável conforme a rota','accept')}`;
+if(page==='garage')h=`<h2>Garagem</h2><p>Moto atual: ${state.bike}</p>${state.owned.map((name,i)=>b('Usar '+name,'Na sua garagem','use:'+i)).join('')}<p>Concessionária: modelos disponíveis para compra.</p>${b('Comprar Yamaha Factor 150','R$ 13.500','factor')}${b('Comprar Honda CB 500F','R$ 39.000','cb')}${b('Comprar Kawasaki Z900','R$ 59.000','z')}`;
+if(page==='repair')h=`<h2>Oficina</h2><p>Integridade: ${state.health}%</p>${b('Revisão completa','R$ 180','fix')}`;
+if(page==='fuel')h=`<h2>Posto</h2><p>Combustível: ${Math.round(state.fuel)}%</p>${b('Encher tanque','R$ 80','fill')}`;
+if(page==='weather')h=`<h2>Clima</h2><p>Atual: ${weather}</p>${b('Alternar clima','Chuva reduz a aderência','toggle')}`;
+if(page==='gps')h=`<h2>GPS</h2><p>${job?'Destino '+job.place+' · '+Math.ceil(job.dist)+' m':'Nenhum pedido ativo.'}</p>`;
+p.innerHTML=h+'<button class="act back" data-a="home">VOLTAR</button>';p.querySelectorAll('[data-a]').forEach(x=>x.onclick=()=>act(x.dataset.a))}
+function cash(n=state.cash){return 'R$ '+Math.floor(n).toLocaleString('pt-BR')}
+function act(a){if(a==='home'||['jobs','garage','repair','fuel','weather','gps'].includes(a)){menu(a);return}if(a==='close'){close();return}if(a.startsWith('use:')){let i=Number(a.split(':')[1]);if(state.owned[i]){setBike(state.owned[i]);save();toast('Moto selecionada');menu('garage')}return}
+if(a==='accept'){if(!job){jobNew();toast('Pedido aceito!')}menu('jobs')}
+if(a==='save'){save();toast('Progresso salvo');menu('home')}
+if(a==='reset'){if(confirm('Apagar todo o progresso salvo?')){localStorage.removeItem('rota_de_aco_save');state={...DEFAULT_STATE};job=null;speed=0;toast('Progresso reiniciado')}menu('home')}
+if(a==='fix'&&state.cash>=180){state.cash-=180;state.health=100;toast('Moto revisada');save();menu('repair')}
+if(a==='fill'&&state.cash>=80){state.cash-=80;state.fuel=100;toast('Tanque cheio');save();menu('fuel')}
+if(a==='toggle'){weather=weather==='seco'?'chuva':'seco';scene.fog.color.set(weather==='chuva'?0x667783:0x8cb4c6);scene.background=new THREE.Color(weather==='chuva'?0x667783:0x8cb4c6);menu('weather')}
+let price={factor:13500,cb:39000,z:59000}[a];if(price&&state.cash>=price){state.cash-=price;let bought={factor:'Yamaha Factor 150',cb:'Honda CB 500F',z:'Kawasaki Z900'}[a];state.owned.push(bought);setBike(bought);toast('Moto adquirida e selecionada!');save();menu('garage')}
+updateHud();save()}
+$('menu').onclick=()=>{$('panel').style.display==='block'?close():open()};$('start').onclick=()=>{$('intro').style.display='none';paused=false;jobNew();toast('Bem-vindo à cidade!')};$('panel').addEventListener('click',e=>{});
+document.querySelectorAll('[data-k]').forEach(el=>{let k=el.dataset.k;el.onpointerdown=e=>{e.preventDefault();keys[k]=true};['pointerup','pointercancel','pointerleave'].forEach(ev=>el.addEventListener(ev,()=>keys[k]=false))});
+addEventListener('keydown',e=>{if(e.key==='ArrowUp'||e.key==='w')keys.gas=true;if(e.key==='ArrowDown'||e.key==='s')keys.brake=true;if(e.key==='ArrowLeft'||e.key==='a')keys.left=true;if(e.key==='ArrowRight'||e.key==='d')keys.right=true});addEventListener('keyup',e=>{if(e.key==='ArrowUp'||e.key==='w')keys.gas=false;if(e.key==='ArrowDown'||e.key==='s')keys.brake=false;if(e.key==='ArrowLeft'||e.key==='a')keys.left=false;if(e.key==='ArrowRight'||e.key==='d')keys.right=false});
+function animate(now){updateHud();requestAnimationFrame(animate);let dt=Math.min(.04,(now-last)/1000);last=now;if(!paused){let throttle=keys.gas&&state.fuel>0?1:0;speed=Math.max(0,Math.min(48,speed+(throttle*10-(keys.brake?24:0)-.9)*dt));steer+=(Number(keys.right)-Number(keys.left))*dt*1.9-steer*dt*.9;steer=THREE.MathUtils.clamp(steer,-1.45,1.45);player.position.x=THREE.MathUtils.damp(player.position.x,steer*5,5,dt);player.rotation.z=THREE.MathUtils.damp(player.rotation.z,-steer*.35,5,dt);player.rotation.y=THREE.MathUtils.damp(player.rotation.y,-steer*.16,4,dt);for(let t of traffic){t.mesh.position.z+= (speed-t.speed)*dt*.8;if(t.mesh.position.z>14)t.mesh.position.z=-330-Math.random()*100;if(Math.abs(t.mesh.position.z-player.position.z)<2.7&&Math.abs(t.mesh.position.x-player.position.x)<1.5){speed*=.25;state.health=Math.max(0,state.health-12);t.mesh.position.z=-280;toast('Colisão! Integridade -12%.');save()}}if(job){job.dist-=speed*dt*8;job.time-=dt;if(job.dist<=0){state.cash+=job.pay;state.deliveries++;job=null;toast('Entrega concluída! +'+cash(0));save()}else if(job.time<=0){job=null;state.health=Math.max(0,state.health-3);toast('Prazo perdido. Pedido cancelado.');save()}}state.fuel=Math.max(0,state.fuel-throttle*dt*.035);$('speed').textContent=Math.round(speed*3.6);$('gear').textContent=speed<8?'1ª':speed<18?'2ª':speed<30?'3ª':speed<42?'4ª':'5ª';updateHud();}
+let target=new THREE.Vector3(player.position.x*.45,4.6,12.5);camera.position.lerp(target,.055);camera.lookAt(player.position.x*.45,1,-17);renderer.render(scene,camera)}
+requestAnimationFrame(animate);
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+addEventListener('visibilitychange',()=>{if(document.hidden){paused=true;Object.keys(keys).forEach(k=>keys[k]=false)}});
+addEventListener('keydown',e=>{if(e.key==='Escape'){if($('panel').style.display==='block')close();else open()}});
+</script>
+</body></html>
